@@ -1,0 +1,14 @@
+E c 0 0 0
+E b 0 0 0
+E sg 0 0 0
+E bscgrd 0 0 0
+E sdbd 0 0 0
+E bcccc 0 0 0
+E cccccc 0 0 0
+E bbbbbbbbb 0 0 0
+E bbbcccccs 0 0 0
+E bbbcccccb 0 0 0
+E cccccc 642 0 0
+E bbbbbbbbb 641 642 0
+E cccccc 641 642 642
+E bbbbbbbbb 642 641 17025

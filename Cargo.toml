@@ -1,0 +1,11 @@
+[package]
+name = "apollo11"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "A hand-written Rust port of Apollo 11 lunar module landing software and a descent simulator"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
