@@ -191,6 +191,90 @@ to P64 adds 110 s to the estimate. Elapsed time rounds to centiseconds.
 Inputs must fit the AGC scales, including a starting estimate below 1,310.72 s.
 [`Target::solve`](src/quadratic.rs) provides a separate continuous solution.
 
+## How small was the landing code?
+
+The [three landing files](#source-material) occupy **1,344 words, or 2,688
+bytes** in Luminary 099. That’s just **3.65%** of the lunar module’s 72 KiB
+fixed-memory image. The landing sequence uses 223 words, throttle control
+uses 130 and the guidance equations use 991. Those counts include constants
+and exclude shared routines such as the AGC interpreter.
+
+The [yaYUL assembler](https://github.com/virtualagc/virtualagc/blob/64b069088ee842b1852b6530ef4ce2d6e7e21cd4/yaYUL/yaYUL.c#L637-L654)
+stores each of the 36,864 words in two bytes. Each multiplier below compares
+a Rust executable built with Rust 1.96.0 on Apple Silicon to the **complete
+73,728-byte image**.
+
+| Rust executable | Default release | Optimized for size |
+| --- | ---: | ---: |
+| Earlier guidance demo | 509,168 bytes (6.91×) | 335,872 bytes (4.56×) |
+| [Simulator with instruments and DSKY](https://github.com/AkshatGiri/apollo-11-rust/tree/78724e2aff9419dc3de274ae4b40de716305a950) | 662,112 bytes (8.98×) | 419,184 bytes (5.69×) |
+
+Where do those bytes go? Of the earlier demo’s 497 KiB, the linker map
+attributed only **39 KiB** of instructions to the landing library and its
+helpers. Even with the simulator and terminal interface, instructions from
+this project account for just **19%** of the default release file.
+
+The file sizes reflect different processors and different jobs. Luminary
+contains flight programs outside the scope of this port. The Rust executable
+implements AGC arithmetic in software and simulates the spacecraft. The
+ratios measure disk space and can’t isolate the effect of choosing Rust
+over assembly.
+
+<details>
+<summary>Inspect the measurements and reproduce the simulator builds</summary>
+
+The macOS linker map breaks down the default release builds as follows.
+Attribution by object file is approximate because the compiler can inline
+functions or generate specialized copies in the caller.
+
+| File contents | Earlier demo | Simulator |
+| --- | ---: | ---: |
+| Instructions from this project | 43,768 bytes | 127,320 bytes |
+| Instructions from Rust libraries and their dependencies | 230,676 bytes | 241,232 bytes |
+| Outside the `__text` section, including constants, symbols and alignment | 234,724 bytes | 293,560 bytes |
+
+The demo’s 43,768 bytes include 39,904 for the landing library, ignition
+and vector helpers, plus 3,864 for the rest of the demo. The earlier build
+predates the instrumented simulator. Running today’s binary without arguments
+still includes all the other modes.
+
+```sh
+cargo build --release --locked
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_LTO=fat \
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 CARGO_PROFILE_RELEASE_PANIC=abort \
+  CARGO_PROFILE_RELEASE_STRIP=symbols \
+  cargo build --release --locked --target-dir target/small
+wc -c target/release/apollo11 target/small/release/apollo11
+```
+
+Optimizing for size cut the simulator file by 36.7%. Both builds printed
+identical output for the automatic, pilot and overload demonstrations and
+the DSKY walkthrough. Sizes vary by target and toolchain.
+On macOS, generate the linker map and inspect the instruction section with
+the following commands.
+
+```sh
+cargo rustc --release --locked --bin apollo11 -- -C link-arg=-Wl,-map,target/apollo11.map
+size -m target/release/apollo11
+```
+
+To count the original words, run `sh tests/verify.sh` and read the two
+object-code columns in the resulting assembler listing. Each row can
+contain one or two five-digit octal words.
+
+```sh
+awk '
+  /\$(THE_LUNAR_LANDING|THROTTLE_CONTROL_ROUTINES|LUNAR_LANDING_GUIDANCE_EQUATIONS)\.agc/ {
+    file = $2
+    words = 0
+  }
+  file && /^\(End of include-file/ { print file, words; file = "" }
+  file && substr($0,34,5) ~ /^[0-7]+$/ { words += 1 + (substr($0,40,5) ~ /^[0-7]+$/) }
+' target/yaagc/listing.txt
+```
+
+</details>
+
 ## Verify against Luminary 099
 
 ```sh
